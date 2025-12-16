@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "django-webpack-pages"
-version = "0.1.9"
+version = "0.2.0"
 description = "Use webpack with your multi-page, multi-lingual django webapp"
 authors = ["MrP01 <peter@waldert.at>"]
 license = "MIT"
@@ -12,7 +12,7 @@ packages = [{ include = "webpack_pages" }]
 [tool.poetry.dependencies]
 python = "^3.12"
 django-webpack-loader = "^3.1.1"
-Django = "^5.2"
+Django = ">=5.2"
 Jinja2 = "^3.1.6"
 
 [tool.poetry.group.dev.dependencies]
