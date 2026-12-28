@@ -13,7 +13,7 @@ dependencies = ["django>=5.2", "django-webpack-loader>=3.1.1", "jinja2>=3.1.6"]
 homepage = "https://github.com/MrP01/django-webpack-pages"
 
 [dependency-groups]
-dev = ["pytest>=9.0.0", "ruff>=0.14.0"]
+dev = ["pytest>=9.2.0", "ruff>=0.17.8"]
 
 [build-system]
 requires = ["hatchling"]
