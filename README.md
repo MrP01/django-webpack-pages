@@ -1,7 +1,7 @@
 # django-webpack-pages
 
 [![PyPI version](https://badge.fury.io/py/django-webpack-pages.svg)](https://pypi.org/project/django-webpack-pages/)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 Use webpack with your multi-page, multi-lingual django webapp.
 
@@ -17,6 +17,8 @@ WEBPACK_PAGES = {
     "CRITICAL_CSS_ENABLED": True,
     "ROOT_PAGE_DIR": osp.join(BASE_DIR, "pages"),
     "STATICFILE_BUNDLES_BASE": "bundles/{locale}/",  # should end in /
+    # optional: "ACCRUE" (default) loads the files of all registered entrypoints, "LAST" only those of the page
+    "STRATEGY": "ACCRUE",
 }
 
 STATICFILES_FINDERS = (
@@ -31,8 +33,8 @@ TEMPLATES = [
     {
         "BACKEND": "django_jinja.backend.Jinja2",
         "DIRS": [osp.join(BASE_DIR, "templates"), osp.join(BASE_DIR, "pages")]
-        + [osp.join(BASE_DIR, app, "pages") for app in GRAZBALL_APPS]
-        + [osp.join(BASE_DIR, app, "components") for app in GRAZBALL_APPS],
+        + [osp.join(BASE_DIR, app, "pages") for app in MY_APPS]
+        + [osp.join(BASE_DIR, app, "components") for app in MY_APPS],
         "APP_DIRS": True,
         "OPTIONS": {
             # ...
@@ -40,12 +42,12 @@ TEMPLATES = [
                 # ...
                 "webpack_pages.jinja2ext.WebpackExtension",
             ],
-        }
+        },
     }
 ]
 ```
 
-Using `webpack_loader.contrib.pages` you can register entrypoints for corresponding pages in templates.
+You can register entrypoints for corresponding pages in templates.
 
 At the top of your individual page, do:
 
@@ -72,3 +74,15 @@ In the layout's (base template's) head, place the following:
 
 This will load the registered entrypoints in order (`main`, then `myapp/dashboard`) and automatically inject
 the webpack-generated css and js. It also supports critical css injection upon first request visits.
+
+Files in the folder `assets/` of a page are static files, too. In the template of `myapp/pages/dashboard/`,
+`{{ asset("logo.svg") }}` is the URL of `myapp/pages/dashboard/assets/logo.svg`. In other templates, name the page:
+`{{ asset("myapp.dashboard/logo.svg", absolute=True) }}`, with the full name of the app as in `INSTALLED_APPS`, or `root`
+for the pages in `ROOT_PAGE_DIR`.
+
+## Development
+
+```bash
+uv run pytest
+uv run ruff check
+```

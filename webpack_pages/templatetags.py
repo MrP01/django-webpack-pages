@@ -12,7 +12,7 @@ from django.utils import translation
 from django.utils.safestring import SafeString, mark_safe
 from webpack_loader.utils import get_files
 
-from .pageassetfinder import PageAssetFinder
+from .pageassetfinder import PageAssetFinder, get_page_dirs
 from .utils import conditional_decorator, is_first_visit
 
 register = django.template.Library()
@@ -26,12 +26,15 @@ class SpecialContext(jinja2.runtime.Context):
 
 def get_unique_files(entrypoints: typing.Sequence, extension: str, config: str) -> list[dict]:
     """For multiple entrypoints (or bundles), scans through their files and deduplicates them."""
-    if settings.WEBPACK_PAGES["STRATEGY"] == "ACCRUE":
+    if not entrypoints:
+        return []
+    strategy = settings.WEBPACK_PAGES.get("STRATEGY", "ACCRUE")
+    if strategy == "ACCRUE":
         files = list(get_files(entrypoints[0], extension, config=config))
         for ep in entrypoints[1:]:
             files += [file for file in get_files(ep, extension, config=config) if file not in files]
         return files
-    if settings.WEBPACK_PAGES["STRATEGY"] == "LAST":
+    if strategy == "LAST":
         return list(get_files(entrypoints[-1], extension, config))
     raise NotImplementedError
 
@@ -54,6 +57,8 @@ def register_entrypoint(context: SpecialContext, entrypoint: str, *, pop_parents
 def render_css(context: SpecialContext, config: str = "DEFAULT") -> SafeString:
     """Render <style> and/or <link> tags, depending on the use of CRITICAL_CSS. Should be put in the <head>."""
     entrypoints = getattr(context, "webpack_entrypoints", [])
+    if not entrypoints:
+        return SafeString()
     preload_tags = []
     noscript_tags = []
     for file in get_unique_files(entrypoints, "css", config):
@@ -62,12 +67,10 @@ def render_css(context: SpecialContext, config: str = "DEFAULT") -> SafeString:
         )
         noscript_tags.append(f'<link rel="stylesheet" href="{file["url"]}">')
     base = settings.WEBPACK_PAGES["STATICFILE_BUNDLES_BASE"].format(locale=translation.get_language())
-    critical_path = finders.find(f"{base}{entrypoints[-1]}.critical.css")
-    if isinstance(critical_path, list):  # should not happen as we did not pass "all" parameter
-        critical_path = critical_path[0]
-    if is_first_visit(context["request"]) and settings.WEBPACK_PAGES["CRITICAL_CSS_ENABLED"] and critical_path:
-        with open(critical_path, encoding="utf-8") as f:
-            critical_css = f.read()
+    critical_path = f"{base}{entrypoints[-1]}.critical.css"
+    enabled = settings.WEBPACK_PAGES.get("CRITICAL_CSS_ENABLED", False)
+    if enabled and is_first_visit(context["request"]) and finders.find(critical_path):
+        critical_css = inline_static_file(critical_path)
         return typing.cast(
             "SafeString",
             mark_safe(
@@ -94,15 +97,11 @@ def inline_static_file(path: str) -> SafeString:
         return typing.cast("SafeString", mark_safe(f.read()))
 
 
-@conditional_decorator(functools.lru_cache(), condition=not settings.DEBUG)
 def inline_entrypoint(entrypoint: str, extension: str, config: str = "DEFAULT") -> SafeString:
     """Inlines all files of an entrypoint directly (i.e. returns a string)."""
-    inlined = ""
     base = settings.WEBPACK_PAGES["STATICFILE_BUNDLES_BASE"].format(locale=translation.get_language())
-    for file in get_unique_files((entrypoint,), extension, config=config):
-        with open(finders.find(base + file["name"]), encoding="utf-8") as f:  # type: ignore reportArgumentType
-            inlined += f.read()
-    return typing.cast("SafeString", mark_safe(inlined))
+    files = get_unique_files((entrypoint,), extension, config=config)
+    return SafeString("".join(inline_static_file(base + file["name"]) for file in files))
 
 
 @register.simple_tag(takes_context=True)
@@ -119,10 +118,8 @@ def asset_url(context: SpecialContext, path: str, *, absolute: bool = False) -> 
         if template.filename is None:
             raise ValueError
         pages_location = os.path.normpath(template.filename)[: -(len(os.path.normpath(context.name)) + 1)]
-        if pages_location == settings.WEBPACK_PAGES["ROOT_PAGE_DIR"]:
-            app_name = "root"
-        else:
-            app_name = os.path.basename(os.path.dirname(pages_location))
-        pagename = os.path.join(app_name, os.path.dirname(context.name)).replace(os.path.sep, ".")
+        # templates outside of pages/, like in components/, have no assets of their own
+        namespace = get_page_dirs().get(pages_location, os.path.basename(os.path.dirname(pages_location)))
+        pagename = os.path.join(namespace, os.path.dirname(context.name)).replace(os.path.sep, ".")
         context.assets_pagename = pagename  # caching for next asset
     return PageAssetFinder.page_asset_url(pagename, path)

@@ -10,16 +10,20 @@ from django.contrib.staticfiles import finders, utils
 from django.core.files.storage import FileSystemStorage
 
 
+def get_page_dirs() -> dict[str, str]:
+    """The folders with pages, and the namespace of the pages in there: "root", or the full name of the app"""
+    apps_dirs = {os.path.join(app.path, "pages"): app.name for app in apps.get_app_configs()}
+    return {os.path.normpath(settings.WEBPACK_PAGES["ROOT_PAGE_DIR"]): "root", **apps_dirs}
+
+
 class PageAssetFinder(finders.BaseFinder):
     """A static asset finder based on page structure."""
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.pageassets = {}  # pagename: storage instance
-        config = settings.WEBPACK_PAGES
-        self.load_pages(config["ROOT_PAGE_DIR"], namespace="root")
-        for app_config in apps.get_app_configs():
-            self.load_pages(os.path.join(app_config.path, "pages"), namespace=app_config.name)
+        for path, namespace in get_page_dirs().items():
+            self.load_pages(path, namespace)
 
     def load_pages(self, path: str, namespace: str | None = None) -> None:
         """Loads all pages' assets in the entire path."""
@@ -44,18 +48,14 @@ class PageAssetFinder(finders.BaseFinder):
                 for path in utils.get_files(assetstorage, ignore_patterns):
                     yield path, assetstorage
 
-    def find(self, path: str, find_all: bool = False, **kwargs) -> "list[str]":  # noqa: FBT001 FBT002
+    def find(self, path: str, find_all: bool = False, **kwargs) -> str | list[str]:  # noqa: A003, FBT001, FBT002
         """Finds a static file with a given name."""
-        pathelements = os.path.normpath(path).split(os.path.sep)
-        if pathelements[0] == "assets":
-            assets = self.pageassets.get(pathelements[1])
-            if assets and assets.exists(os.path.join(*pathelements[2:])):
-                matched_path = assets.path(os.path.join(*pathelements[2:]))
-                if matched_path and not find_all:
-                    return matched_path
-                if matched_path and find_all:
-                    return [matched_path]
-        return []
+        folder, _, rest = os.path.normpath(path).partition(os.path.sep)
+        pagename, _, name = rest.partition(os.path.sep)
+        assets = self.pageassets.get(pagename)
+        if folder != "assets" or not name or not assets or not assets.exists(name):
+            return []
+        return [assets.path(name)] if find_all else assets.path(name)
 
     @staticmethod
     def page_asset_name(pagename: str, path: str) -> str:
