@@ -1,6 +1,6 @@
 [project]
 name = "django-webpack-pages"
-version = "0.2.0"
+version = "0.2.1"
 description = "Use webpack with your multi-page, multi-lingual django webapp"
 authors = [{ name = "MrP01", email = "peter@waldert.at" }]
 license = "MIT"
